@@ -1,184 +1,112 @@
-
-name: Boranaj APK Build
-
-on:
-  push:
-  workflow_dispatch:
-
+name: APK
+on: [push, workflow_dispatch]
 jobs:
   build:
-    name: Android APK Derleme
     runs-on: ubuntu-latest
-
     steps:
-      - name: Depoyu indir
-        uses: actions/checkout@v4
-
-      - name: Java 17 kur
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v6
+      - name: Dosyalari kontrol et
+        run: |
+          HATA=0
+          for f in \
+            app/src/main/java/com/megaton/Api.kt \
+            app/src/main/java/com/megaton/Screen.kt \
+            app/src/main/java/com/megaton/Hands.kt \
+            app/src/main/java/com/megaton/Overlay.kt \
+            app/src/main/java/com/megaton/Brain.kt \
+            app/src/main/java/com/megaton/AgentService.kt \
+            app/src/main/java/com/megaton/MainActivity.kt \
+            app/src/main/assets/index.html
+          do
+            if [ ! -f "$f" ]; then
+              echo "::error::EKSIK DOSYA: $f"
+              HATA=1
+            elif ! tail -n 3 "$f" | grep -q 'MEGATON_SON'; then
+              echo "::error::YARIM YAPISMIS (son satir yok): $f"
+              HATA=1
+            fi
+          done
+          [ "$HATA" = 0 ] || exit 1
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Gradle kur
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '8.9'
-
-      - name: Kaynak dosyaları kontrol et
-        run: |
-          echo "Boranaj dosyaları kontrol ediliyor..."
-
-          FILES="
-          app/src/main/java/com/megaton/Api.kt
-          app/src/main/java/com/megaton/Screen.kt
-          app/src/main/java/com/megaton/Hands.kt
-          app/src/main/java/com/megaton/Overlay.kt
-          app/src/main/java/com/megaton/Brain.kt
-          app/src/main/java/com/megaton/AgentService.kt
-          app/src/main/java/com/megaton/MainActivity.kt
-          app/src/main/assets/index.html
-          "
-
-          MISSING=0
-
-          for FILE in $FILES; do
-            if [ ! -f "$FILE" ]; then
-              echo "::error::DOSYA BULUNAMADI: $FILE"
-              MISSING=1
-            else
-              echo "OK: $FILE"
-            fi
-          done
-
-          if [ "$MISSING" = "1" ]; then
-            echo "::error::Eksik dosyaları GitHub deposuna yüklemelisin."
-            exit 1
-          fi
-
-      - name: Gradle yapılandırması
+      - name: Ayar dosyalarini yaz
         run: |
           cat > settings.gradle <<'EOF'
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-
-          dependencyResolutionManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-
-          rootProject.name = 'Boranaj'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
           include ':app'
           EOF
-
           cat > build.gradle <<'EOF'
           plugins {
-              id 'com.android.application' version '8.5.2' apply false
-              id 'org.jetbrains.kotlin.android' version '1.9.24' apply false
+            id 'com.android.application' version '8.5.2' apply false
+            id 'org.jetbrains.kotlin.android' version '1.9.24' apply false
           }
           EOF
-
           cat > gradle.properties <<'EOF'
-          org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
-          android.useAndroidX=true
-          kotlin.code.style=official
+          org.gradle.jvmargs=-Xmx2g
           EOF
-
-          mkdir -p app
-
           cat > app/build.gradle <<'EOF'
           plugins {
-              id 'com.android.application'
-              id 'org.jetbrains.kotlin.android'
+            id 'com.android.application'
+            id 'org.jetbrains.kotlin.android'
           }
-
           android {
-              namespace 'com.megaton'
-              compileSdk 34
-
-              defaultConfig {
-                  applicationId 'com.megaton.app'
-                  minSdk 26
-                  targetSdk 34
-                  versionCode 1
-                  versionName '1.0'
-              }
-
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
-
-              kotlinOptions {
-                  jvmTarget = '17'
-              }
+            namespace 'com.megaton'
+            compileSdk 34
+            defaultConfig {
+              applicationId 'com.megaton.app'
+              minSdk 26
+              targetSdk 34
+              versionCode 1
+              versionName '1.0'
+            }
+            compileOptions {
+              sourceCompatibility JavaVersion.VERSION_17
+              targetCompatibility JavaVersion.VERSION_17
+            }
+            kotlinOptions { jvmTarget = '17' }
           }
           EOF
-
           mkdir -p app/src/main/res/xml
-
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-              <uses-permission android:name="android.permission.INTERNET"/>
-              <uses-permission android:name="android.permission.WAKE_LOCK"/>
-
-              <queries>
-                  <intent>
-                      <action android:name="android.intent.action.MAIN"/>
-                      <category android:name="android.intent.category.LAUNCHER"/>
-                  </intent>
-              </queries>
-
-              <application
-                  android:label="Boranaj"
-                  android:allowBackup="false"
-                  android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
-
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true"
-                      android:launchMode="singleTask"
-                      android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-                      android:windowSoftInputMode="adjustResize">
-
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN"/>
-                          <category android:name="android.intent.category.LAUNCHER"/>
-                      </intent-filter>
-
-                  </activity>
-
-                  <service
-                      android:name=".AgentService"
-                      android:exported="false"
-                      android:label="Boranaj"
-                      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-
-                      <intent-filter>
-                          <action android:name="android.accessibilityservice.AccessibilityService"/>
-                      </intent-filter>
-
-                      <meta-data
-                          android:name="android.accessibilityservice"
-                          android:resource="@xml/acc"/>
-
-                  </service>
-
-              </application>
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.WAKE_LOCK"/>
+            <queries>
+              <intent>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+              </intent>
+            </queries>
+            <application android:label="Megaton" android:allowBackup="false"
+                android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true"
+                  android:launchMode="singleTask"
+                  android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+                  android:windowSoftInputMode="adjustResize">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+              <service android:name=".AgentService" android:exported="false"
+                  android:label="Megaton"
+                  android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+                <intent-filter>
+                  <action android:name="android.accessibilityservice.AccessibilityService"/>
+                </intent-filter>
+                <meta-data android:name="android.accessibilityservice" android:resource="@xml/acc"/>
+              </service>
+            </application>
           </manifest>
           EOF
-
           cat > app/src/main/res/xml/acc.xml <<'EOF'
-          <accessibility-service
-              xmlns:android="http://schemas.android.com/apk/res/android"
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
               android:accessibilityEventTypes="typeWindowStateChanged"
               android:accessibilityFeedbackType="feedbackGeneric"
               android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews|flagRetrieveInteractiveWindows"
@@ -186,14 +114,9 @@ jobs:
               android:canPerformGestures="true"
               android:canTakeScreenshot="true"/>
           EOF
-
-      - name: APK derle
-        run: gradle :app:assembleDebug --no-daemon
-
-      - name: APK dosyasını yükle
-        uses: actions/upload-artifact@v4
+      - run: gradle :app:assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v6
         with:
-          name: Boranaj-APK
+          name: Megaton-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          

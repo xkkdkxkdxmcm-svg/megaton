@@ -5,24 +5,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - name: Dosyalari kontrol et
+      - name: Dosyalari yerlestir ve kontrol et
         run: |
           HATA=0
-          for f in \
-            app/src/main/java/com/megaton/Api.kt \
-            app/src/main/java/com/megaton/Screen.kt \
-            app/src/main/java/com/megaton/Hands.kt \
-            app/src/main/java/com/megaton/Overlay.kt \
-            app/src/main/java/com/megaton/Brain.kt \
-            app/src/main/java/com/megaton/AgentService.kt \
-            app/src/main/java/com/megaton/MainActivity.kt \
-            app/src/main/assets/index.html
+          mkdir -p app/src/main/java/com/megaton app/src/main/assets
+          for par in \
+            Api.kt:app/src/main/java/com/megaton \
+            Screen.kt:app/src/main/java/com/megaton \
+            Hands.kt:app/src/main/java/com/megaton \
+            Overlay.kt:app/src/main/java/com/megaton \
+            Brain.kt:app/src/main/java/com/megaton \
+            AgentService.kt:app/src/main/java/com/megaton \
+            MainActivity.kt:app/src/main/java/com/megaton \
+            index.html:app/src/main/assets
           do
-            if [ ! -f "$f" ]; then
-              echo "::error::EKSIK DOSYA: $f"
+            ad="${par%%:*}"
+            klasor="${par#*:}"
+            hedef="$klasor/$ad"
+            if [ ! -f "$hedef" ]; then
+              kaynak=$(find . -type f -name "$ad" -not -path './.git/*' | sort | head -n 1)
+              if [ -n "$kaynak" ]; then
+                echo "Tasindi: $kaynak -> $hedef"
+                cp "$kaynak" "$hedef"
+              fi
+            fi
+            if [ ! -f "$hedef" ]; then
+              echo "::error::EKSIK DOSYA: $ad"
               HATA=1
-            elif ! tail -n 3 "$f" | grep -q 'MEGATON_SON'; then
-              echo "::error::YARIM YAPISMIS (son satir yok): $f"
+            elif ! tail -n 3 "$hedef" | grep -q 'MEGATON_SON'; then
+              echo "::error::YARIM YAPISMIS (son satir yok): $ad"
               HATA=1
             fi
           done
